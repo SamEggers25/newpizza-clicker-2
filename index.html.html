@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Pizza Clicker Deluxe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'gray-750': '#374151',
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&family=Permanent+Marker&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #121212;
+            user-select: none;
+        }
+        .font-bungee {
+            font-family: 'Bungee', cursive;
+        }
+        .font-marker {
+            font-family: 'Permanent Marker', cursive;
+        }
+        
+        /* Chalkboard Texture */
+        .chalkboard {
+            background: #1c1c1c;
+            box-shadow: inset 0 0 40px rgba(0,0,0,1);
+            border: 8px solid #5d4037;
+        }
+
+        /* Juicy Poppy Click Animation */
+        @keyframes pizza-pop {
+            0% { transform: scale(1); }
+            10% { transform: scale(0.85) rotate(-3deg); filter: brightness(1.5); }
+            30% { transform: scale(1.15) rotate(5deg); filter: brightness(1.2); }
+            50% { transform: scale(0.95) rotate(-2deg); filter: brightness(1); }
+            100% { transform: scale(1) rotate(0deg); }
+        }
+        .animate-pop {
+            animation: pizza-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* Floating Particle Animation */
+        @keyframes float-up {
+            0% { transform: translateY(0) scale(0.5); opacity: 0; }
+            20% { transform: translateY(-20px) scale(1.4); opacity: 1; }
+            100% { transform: translateY(-150px) scale(1); opacity: 0; }
+        }
+        .particle {
+            pointer-events: none;
+            position: fixed;
+            animation: float-up 0.8s ease-out forwards;
+            font-weight: 900;
+            text-shadow: 2px 2px 0px rgba(0,0,0,0.5);
+        }
+
+        /* Golden Pizza Wobble */
+        @keyframes golden-wobble {
+            0%, 100% { transform: scale(1) rotate(0deg); }
+            25% { transform: scale(1.1) rotate(10deg); }
+            75% { transform: scale(1.1) rotate(-10deg); }
+        }
+        .golden-pizza {
+            animation: golden-wobble 0.5s infinite ease-in-out;
+            cursor: pointer;
+            filter: drop-shadow(0 0 20px #fbbf24);
+        }
+
+        @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-in {
+            animation: fade-in 0.3s ease-out;
+        }
+        
+        @keyframes zoom-in-95 {
+            from { transform: scale(0.95); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        .zoom-in-95 {
+            animation: zoom-in-95 0.3s ease-out;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #2d2d2d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ef4444;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="module">
+        import React, { useState, useEffect, useCallback, useRef, useMemo } from 'https://esm.sh/react@18.2.0';
+        import ReactDOM from 'https://esm.sh/react-dom@18.2.0';
+
+        const { createElement: h } = React;
+
+        // Constants
+        const UPGRADES = [
+          { id: 'rolling-pin', name: 'Standard Rolling Pin', description: 'Each click yields +1 more pizza.', basePrice: 15, ppsBonus: 0, ppcBonus: 1, icon: '🥖' },
+          { id: 'pizza-stone', name: 'Artisan Pizza Stone', description: 'Bakes 1 pizza every second.', basePrice: 100, ppsBonus: 1, ppcBonus: 0, icon: '🪨' },
+          { id: 'brick-oven', name: 'Old World Brick Oven', description: 'Significant heat boost. +5 PPS.', basePrice: 500, ppsBonus: 5, ppcBonus: 0, icon: '🧱' },
+          { id: 'delivery-bike', name: 'Turbo Delivery Bike', description: 'Get those pizzas out faster! +20 PPS.', basePrice: 2000, ppsBonus: 20, ppcBonus: 0, icon: '🚲' },
+          { id: 'pizzeria', name: 'Downtown Pizzeria', description: 'A dedicated storefront. +80 PPS.', basePrice: 10000, ppsBonus: 80, ppcBonus: 0, icon: '🏪' },
+          { id: 'pizza-factory', name: 'Industrial Pizza Plant', description: 'Mass dough production. +400 PPS.', basePrice: 60000, ppsBonus: 400, ppcBonus: 0, icon: '🏭' },
+          { id: 'pizza-bank', name: 'The Crust Vault', description: 'Invested dough grows fast. +2,500 PPS.', basePrice: 350000, ppsBonus: 2500, ppcBonus: 0, icon: '🏦' },
+          { id: 'pizza-temple', name: 'Ancient Dough Temple', description: 'Divine mozzarella intervention. +15,000 PPS.', basePrice: 2000000, ppsBonus: 15000, ppcBonus: 0, icon: '⛩️' },
+          { id: 'pizza-satellite', name: 'Orbiting Topping Beam', description: 'Toppings from above! +100,000 PPS.', basePrice: 15000000, ppsBonus: 100000, ppcBonus: 0, icon: '🛰️' },
+          { id: 'pizza-planet', name: 'The Pepperoni Planet', description: 'A world made of meat. +600,000 PPS.', basePrice: 120000000, ppsBonus: 600000, ppcBonus: 0, icon: '🪐' },
+          { id: 'dough-hole', name: 'Interstellar Dough Hole', description: 'Pull dough from the void. +4M PPS.', basePrice: 1000000000, ppsBonus: 4000000, ppcBonus: 0, icon: '🕳️' },
+          { id: 'pizza-nebula', name: 'Mozzarella Nebula', description: 'Celestial cheese clouds. +25M PPS.', basePrice: 8000000000, ppsBonus: 25000000, ppcBonus: 0, icon: '☁️' },
+          { id: 'crust-core', name: 'Galactic Crust Core', description: 'Heat from the galaxy center. +200M PPS.', basePrice: 70000000000, ppsBonus: 200000000, ppcBonus: 0, icon: '🌀' },
+          { id: 'quantum-cheese', name: 'Quantum Cheese Strands', description: 'Exists in all states. +1.5B PPS.', basePrice: 600000000000, ppsBonus: 1500000000, ppcBonus: 0, icon: '🧪' },
+          { id: 'universal-slicer', name: 'The Universal Slicer', description: 'Slices time itself. +10B PPS.', basePrice: 5000000000000, ppsBonus: 10000000000, ppcBonus: 0, icon: '⚔️' },
+          { id: 'dough-dimension', name: 'The Dough Dimension', description: 'Unlimited dough source. +75B PPS.', basePrice: 45000000000000, ppsBonus: 75000000000, ppcBonus: 0, icon: '🌌' },
+          { id: 'pizza-god', name: 'The Pepperoni Pantheon', description: 'Gods of the crust bless you. +500B PPS.', basePrice: 300000000000000, ppsBonus: 500000000000, ppcBonus: 0, icon: '🔱' },
+          { id: 'time-oven', name: 'Chronos Blast Oven', description: 'Bake pizzas yesterday. +3.5T PPS.', basePrice: 2000000000000000, ppsBonus: 3500000000000, ppcBonus: 0, icon: '⏳' },
+          { id: 'cheese-singularity', name: 'Cheesy Singularity', description: 'Density of a trillion pizzas. +25T PPS.', basePrice: 15000000000000000, ppsBonus: 25000000000000, ppcBonus: 0, icon: '🕳️🧀' },
+          { id: 'pizzageddon', name: 'The Pizzageddon Device', description: 'Total culinary collapse. +200T PPS.', basePrice: 100000000000000000, ppsBonus: 200000000000000, ppcBonus: 0, icon: '☢️' },
+          { id: 'dough-black-hole', name: 'Dough Black Hole', description: 'Even light cannot escape this crust. +1.2Qa PPS.', basePrice: 800000000000000000, ppsBonus: 1200000000000000, ppcBonus: 0, icon: '🌀🕳️' },
+          { id: 'infinite-buffet', name: 'The Infinite Buffet', description: 'Endless rows of golden crust. +8Qa PPS.', basePrice: 5000000000000000000, ppsBonus: 8000000000000000, ppcBonus: 0, icon: '🍽️✨' },
+          { id: 'dimension-slicer', name: 'Dimension Slicer', description: 'Cut through space-time for toppings. +50Qa PPS.', basePrice: 40000000000000000000, ppsBonus: 50000000000000000, ppcBonus: 0, icon: '🗡️🌌' },
+          { id: 'pizza-consciousness', name: 'The Pizza Mind', description: 'The universe is just one big pizza. +400Qa PPS.', basePrice: 300000000000000000000, ppsBonus: 400000000000000000, ppcBonus: 0, icon: '🧠🍕' },
+        ];
+
+        const TIER_UPGRADES = [
+          { id: 't1-pin', targetUpgradeId: 'rolling-pin', name: 'Obsidian Pin', description: 'Rolling Pins are 2x as efficient.', basePrice: 250, multiplier: 2, icon: '🖤' },
+          { id: 't1-stone', targetUpgradeId: 'pizza-stone', name: 'Magma Stone', description: 'Pizza Stones are 2x as efficient.', basePrice: 1500, multiplier: 2, icon: '🔥' },
+          { id: 't1-brick', targetUpgradeId: 'brick-oven', name: 'Blast Furnace', description: 'Brick Ovens are 2x as efficient.', basePrice: 8000, multiplier: 2, icon: '🧨' },
+          { id: 't1-bike', targetUpgradeId: 'delivery-bike', name: 'Nitro Boosters', description: 'Delivery Bikes are 2x as efficient.', basePrice: 40000, multiplier: 2, icon: '🧪' },
+          { id: 't1-pizzeria', targetUpgradeId: 'pizzeria', name: 'Drive-Thru Lane', description: 'Pizzerias are 2x as efficient.', basePrice: 200000, multiplier: 2, icon: '🚗' },
+        ];
+
+        const SECRET_PERKS = [
+          { id: 'oven-fortune', name: 'Oven Mitts of Fortune', description: 'Golden pizzas appear 2% more often per level.', basePrice: 50000, icon: '🧤', effectType: 'golden_frequency', power: 0.02 },
+          { id: 'rocket-fuel', name: 'Pepperoni Rocket Fuel', description: 'Frenzy mode lasts 1.1x longer per level.', basePrice: 125000, icon: '🚀', effectType: 'frenzy_duration', power: 1.1 },
+          { id: 'zesty-sauce', name: 'Ultra-Zesty Sauce', description: 'Frenzy multiplier increased by +2.', basePrice: 300000, icon: '🌶️', effectType: 'frenzy_power', power: 2 },
+          { id: 'precision-slice', name: 'Perfect Slice Precision', description: 'Grants a 3% chance for a 5x Critical Click.', basePrice: 800000, icon: '🎯', effectType: 'critical_click', power: 0.03 }
+        ];
+
+        const ACHIEVEMENTS = [
+          { id: 'slice-1', name: 'First Slice', description: '10 total pizzas.', requirement: (s) => s.totalPizzasEarned >= 10, icon: '🍕', reward: 50 },
+          { id: 'slice-2', name: 'Baking Rookie', description: '1,000 total pizzas.', requirement: (s) => s.totalPizzasEarned >= 1000, icon: '🧑‍🍳', reward: 500 },
+          { id: 'slice-3', name: 'Dough Professional', description: '10,000 total pizzas.', requirement: (s) => s.totalPizzasEarned >= 10000, icon: '👨‍🍳', reward: 4000 },
+          { id: 'secret-access', name: 'Secret Hunter', description: '100,000 total pizzas.', requirement: (s) => s.totalPizzasEarned >= 100000, icon: '🗝️', reward: 25000 },
+          { id: 'slice-4', name: 'Pizza Baron', description: '1,000,000 total pizzas.', requirement: (s) => s.totalPizzasEarned >= 1000000, icon: '💰', reward: 200000 },
+          { id: 'slice-5', name: 'Crust King', description: '1 Billion total pizzas.', requirement: (s) => s.totalPizzasEarned >= 1000000000, icon: '👑', reward: 50000000 },
+          { id: 'slice-6', name: 'Universal Baker', description: '1 Quadrillion total pizzas.', requirement: (s) => s.totalPizzasEarned >= 1e15, icon: '✨', reward: 1e14 },
+          { id: 'click-1', name: 'Finger Workout', description: '100 clicks.', requirement: (s) => s.totalClicks >= 100, icon: '👆', reward: 200 },
+          { id: 'click-2', name: 'Rapid Tapper', description: '1,000 clicks.', requirement: (s) => s.totalClicks >= 1000, icon: '⚡', reward: 5000 },
+          { id: 'click-3', name: 'The Clicker God', description: '10,000 clicks.', requirement: (s) => s.totalClicks >= 10000, icon: '💥', reward: 1000000 },
+          { id: 'own-pin-10', name: 'Pin Collector', description: '10 Rolling Pins.', requirement: (s) => (s.upgradesOwned['rolling-pin'] || 0) >= 10, icon: '🥖', reward: 500 },
+          { id: 'own-oven-10', name: 'Master Mason', description: '10 Brick Ovens.', requirement: (s) => (s.upgradesOwned['brick-oven'] || 0) >= 10, icon: '🧱', reward: 10000 },
+          { id: 'rebirth-1', name: 'New Beginning', description: 'Perform your first rebirth.', requirement: (s) => s.rebirthCount >= 1, icon: '🔄', reward: 1000000 },
+          { id: 'rebirth-2', name: 'Persistent Chef', description: 'Perform 5 rebirths.', requirement: (s) => s.rebirthCount >= 5, icon: '🔁', reward: 1e9 },
+          { id: 'perk-buy', name: 'Special Recipe', description: 'Buy your first Secret Perk.', requirement: (s) => Object.values(s.perksOwned).some(count => count > 0), icon: '🧉', reward: 50000 },
+          { id: 'tier-upgrade', name: 'Research Genius', description: 'Buy your first Research Upgrade.', requirement: (s) => Object.values(s.tierUpgradesOwned).some(count => count > 0), icon: '🔬', reward: 100000 },
+        ];
+
+        const formatNumber = (num) => {
+          if (num < 1000) return Math.floor(num).toString();
+          const suffixes = [
+            { value: 1e39, symbol: " Du" }, { value: 1e36, symbol: " U" }, { value: 1e33, symbol: " D" },
+            { value: 1e30, symbol: " N" }, { value: 1e27, symbol: " O" }, { value: 1e24, symbol: " Sp" },
+            { value: 1e21, symbol: " Sx" }, { value: 1e18, symbol: " Qi" }, { value: 1e15, symbol: " Qa" },
+            { value: 1e12, symbol: " T" }, { value: 1e9, symbol: " B" }, { value: 1e6, symbol: " M" },
+            { value: 1e3, symbol: " k" }
+          ];
+          for (const suffix of suffixes) {
+            if (num >= suffix.value) return (num / suffix.value).toFixed(2) + suffix.symbol;
+          }
+          return num.toFixed(2);
+        };
+
+        const getUpgradePrice = (basePrice, owned) => Math.floor(basePrice * Math.pow(1.15, owned));
+
+        const SAVE_KEY = 'pizza_clicker_save_v3';
+        const SECRET_THRESHOLD = 100000;
+        const BASE_REBIRTH_THRESHOLD = 100000000;
+
+        const App = () => {
+          const [pizzas, setPizzas] = useState(0);
+          const [totalPizzasEarned, setTotalPizzasEarned] = useState(0);
+          const [totalClicks, setTotalClicks] = useState(0);
+          const [upgradesOwned, setUpgradesOwned] = useState({});
+          const [tierUpgradesOwned, setTierUpgradesOwned] = useState({});
+          const [perksOwned, setPerksOwned] = useState({});
+          const [particles, setParticles] = useState([]);
+          const [goldenPizza, setGoldenPizza] = useState(null);
+          const [activeBonus, setActiveBonus] = useState(0);
+          const [lastFrenzyEndTime, setLastFrenzyEndTime] = useState(0);
+          const [isPopping, setIsPopping] = useState(false);
+          const [activeTab, setActiveTab] = useState(null);
+          const [unlockedAchievements, setUnlockedAchievements] = useState([]);
+          const [claimedAchievements, setClaimedAchievements] = useState([]);
+          const [rebirthCount, setRebirthCount] = useState(0);
+          const [isLoaded, setIsLoaded] = useState(false);
+          const [hoveredItem, setHoveredItem] = useState(null);
+          const [mouseY, setMouseY] = useState(0);
+
+          const lastUpdateRef = useRef(Date.now());
+          const requestRef = useRef(null);
+          const stateRef = useRef({ pizzas, totalPizzasEarned, totalClicks, upgradesOwned, perksOwned, unlockedAchievements, claimedAchievements, rebirthCount, tierUpgradesOwned });
+
+          useEffect(() => {
+            stateRef.current = { pizzas, totalPizzasEarned, totalClicks, upgradesOwned, perksOwned, unlockedAchievements, claimedAchievements, rebirthCount, tierUpgradesOwned };
+          }, [pizzas, totalPizzasEarned, totalClicks, upgradesOwned, perksOwned, unlockedAchievements, claimedAchievements, rebirthCount, tierUpgradesOwned]);
+
+          useEffect(() => {
+            const saved = localStorage.getItem(SAVE_KEY);
+            if (saved) {
+              try {
+                const savedState = JSON.parse(saved);
+                setPizzas(savedState.pizzas ?? 0);
+                setTotalPizzasEarned(savedState.totalPizzasEarned ?? 0);
+                setTotalClicks(savedState.totalClicks ?? 0);
+                setUpgradesOwned(savedState.upgradesOwned ?? {});
+                setTierUpgradesOwned(savedState.tierUpgradesOwned ?? {});
+                setPerksOwned(savedState.perksOwned ?? {});
+                setUnlockedAchievements(savedState.achievementsUnlocked ?? []);
+                setClaimedAchievements(savedState.achievementsClaimed ?? []);
+                setRebirthCount(savedState.rebirthCount ?? 0);
+              } catch (e) { console.error("Failed to load save", e); }
+            }
+            setIsLoaded(true);
+          }, []);
+
+          const saveToDisk = useCallback(() => {
+            if (!isLoaded) return;
+            const s = stateRef.current;
+            localStorage.setItem(SAVE_KEY, JSON.stringify({ ...s, lastSaved: Date.now(), achievementsUnlocked: s.unlockedAchievements, achievementsClaimed: s.claimedAchievements }));
+          }, [isLoaded]);
+
+          useEffect(() => {
+            if (!isLoaded) return;
+            const saveInterval = setInterval(saveToDisk, 5000);
+            return () => clearInterval(saveInterval);
+          }, [isLoaded, saveToDisk]);
+
+          const getPerkLevel = (id) => perksOwned[id] || 0;
+          const frenzyDuration = useMemo(() => 30 * Math.pow(1.1, getPerkLevel('rocket-fuel')), [perksOwned]);
+          const frenzyPower = useMemo(() => 7 + (getPerkLevel('zesty-sauce') * 2), [perksOwned]);
+          const goldenChance = useMemo(() => Math.min(0.5, 0.05 + (getPerkLevel('oven-fortune') * 0.02)), [perksOwned]);
+          const critChance = useMemo(() => getPerkLevel('precision-slice') * 0.03, [perksOwned]);
+          const critMultiplier = 5;
+          const goldenDoughMultiplier = useMemo(() => 1 + (rebirthCount * 0.5), [rebirthCount]);
+          const currentRebirthGoal = useMemo(() => BASE_REBIRTH_THRESHOLD * Math.pow(100, rebirthCount), [rebirthCount]);
+          const rebirthProgress = useMemo(() => Math.min(100, (totalPizzasEarned / currentRebirthGoal) * 100), [totalPizzasEarned, currentRebirthGoal]);
+
+          const pps = useMemo(() => {
+            const totalPPS = UPGRADES.reduce((acc, u) => {
+              const count = upgradesOwned[u.id] || 0;
+              if (count === 0) return acc;
+              const tierMulti = TIER_UPGRADES.filter(tu => tu.targetUpgradeId === u.id).reduce((m, tu) => m * Math.pow(tu.multiplier, tierUpgradesOwned[tu.id] || 0), 1);
+              return acc + (u.ppsBonus * count * tierMulti);
+            }, 0);
+            return totalPPS * goldenDoughMultiplier * (activeBonus > 0 ? frenzyPower : 1);
+          }, [upgradesOwned, tierUpgradesOwned, activeBonus, frenzyPower, goldenDoughMultiplier]);
+
+          const ppcBase = useMemo(() => {
+            const basePPC = 1 + UPGRADES.reduce((acc, u) => {
+              const count = upgradesOwned[u.id] || 0;
+              const tierMulti = TIER_UPGRADES.filter(tu => tu.targetUpgradeId === u.id).reduce((m, tu) => m * Math.pow(tu.multiplier, tierUpgradesOwned[tu.id] || 0), 1);
+              return acc + (u.ppcBonus * count * tierMulti);
+            }, 0);
+            return basePPC * goldenDoughMultiplier;
+          }, [upgradesOwned, tierUpgradesOwned, goldenDoughMultiplier]);
+
+          const isSecretUnlocked = totalPizzasEarned >= SECRET_THRESHOLD;
+          const isRebirthUnlocked = totalPizzasEarned >= currentRebirthGoal;
+          const unclaimedCount = unlockedAchievements.filter(id => !claimedAchievements.includes(id)).length;
+
+          const tick = useCallback(() => {
+            const now = Date.now();
+            const dt = (now - lastUpdateRef.current) / 1000;
+            lastUpdateRef.current = now;
+
+            if (pps > 0) {
+              const gain = pps * dt;
+              setPizzas(prev => prev + gain);
+              setTotalPizzasEarned(prev => prev + gain);
+            }
+
+            if (activeBonus > 0) {
+              const nextBonus = Math.max(0, activeBonus - dt);
+              if (nextBonus === 0 && activeBonus > 0) setLastFrenzyEndTime(Date.now());
+              setActiveBonus(nextBonus);
+            }
+
+            ACHIEVEMENTS.forEach(achievement => {
+              if (!unlockedAchievements.includes(achievement.id)) {
+                const s = stateRef.current;
+                if (achievement.requirement(s)) setUnlockedAchievements(prev => [...prev, achievement.id]);
+              }
+            });
+
+            requestRef.current = requestAnimationFrame(tick);
+          }, [pps, activeBonus, unlockedAchievements]);
+
+          useEffect(() => {
+            requestRef.current = requestAnimationFrame(tick);
+            return () => { if (requestRef.current) cancelAnimationFrame(requestRef.current); };
+          }, [tick]);
+
+          const handleClick = (e) => {
+            let multiplier = activeBonus > 0 ? frenzyPower : 1;
+            let isCrit = false;
+            if (Math.random() < critChance) { multiplier *= critMultiplier; isCrit = true; }
+
+            const gain = ppcBase * multiplier;
+            setPizzas(prev => prev + gain);
+            setTotalPizzasEarned(prev => prev + gain);
+            setTotalClicks(prev => prev + 1);
+
+            setIsPopping(false);
+            requestAnimationFrame(() => requestAnimationFrame(() => setIsPopping(true)));
+
+            const newParticle = { id: Date.now() + Math.random(), x: e.clientX, y: e.clientY, value: (isCrit ? `CRIT! x${critMultiplier} ` : '') + `+${formatNumber(gain)}` };
+            setParticles(prev => [...prev.slice(-15), newParticle]);
+            setTimeout(() => setParticles(prev => prev.filter(p => p.id !== newParticle.id)), 800);
+          };
+
+          const buyUpgrade = (u) => {
+            const price = getUpgradePrice(u.basePrice, upgradesOwned[u.id] || 0);
+            if (pizzas >= price) {
+              setPizzas(prev => prev - price);
+              setUpgradesOwned(prev => ({ ...prev, [u.id]: (prev[u.id] || 0) + 1 }));
+            }
+          };
+
+          const buyTierUpgrade = (tu) => {
+            const price = tu.basePrice;
+            if (pizzas >= price) {
+              setPizzas(prev => prev - price);
+              setTierUpgradesOwned(prev => ({ ...prev, [tu.id]: 1 }));
+              setHoveredItem(null);
+            }
+          };
+
+          const buyPerk = (p) => {
+            const price = getUpgradePrice(p.basePrice, perksOwned[p.id] || 0);
+            if (pizzas >= price) {
+              setPizzas(prev => prev - price);
+              setPerksOwned(prev => ({ ...prev, [p.id]: (prev[p.id] || 0) + 1 }));
+            }
+          };
+
+          const claimAchievement = (id) => {
+            const ach = ACHIEVEMENTS.find(a => a.id === id);
+            if (ach && !claimedAchievements.includes(id)) {
+              setPizzas(prev => prev + ach.reward);
+              setTotalPizzasEarned(prev => prev + ach.reward);
+              setClaimedAchievements(prev => [...prev, id]);
+            }
+          };
+
+          const handleRebirth = () => {
+            if (totalPizzasEarned < currentRebirthGoal) return;
+            setRebirthCount(prev => prev + 1);
+            setPizzas(0);
+            setUpgradesOwned({});
+            setTierUpgradesOwned({});
+            setActiveBonus(0);
+            setLastFrenzyEndTime(0);
+            setActiveTab(null);
+          };
+
+          const spawnGoldenPizza = useCallback(() => {
+            setGoldenPizza({ x: Math.random() * (window.innerWidth - 100), y: Math.random() * (window.innerHeight - 100) });
+            setTimeout(() => setGoldenPizza(null), 8000);
+          }, []);
+
+          useEffect(() => {
+            const timer = setInterval(() => {
+              const now = Date.now();
+              const canSpawn = activeBonus === 0 && (now - lastFrenzyEndTime) > 30000 && !goldenPizza;
+              if (canSpawn && Math.random() < goldenChance) spawnGoldenPizza();
+            }, 15000);
+            return () => clearInterval(timer);
+          }, [spawnGoldenPizza, goldenChance, activeBonus, lastFrenzyEndTime, goldenPizza]);
+
+          if (!isLoaded) {
+            return h('div', { className: 'h-screen w-full bg-[#121212] flex items-center justify-center font-bungee text-white text-4xl' }, 'Heating Ovens...');
+          }
+
+          return h('div', {
+            className: 'flex flex-col md:flex-row h-screen w-full bg-[#121212] text-white select-none overflow-hidden relative',
+            onMouseMove: (e) => setMouseY(e.clientY)
+          },
+            // Tooltip
+            h('div', {
+              className: 'fixed z-[500] w-64 pointer-events-none transition-all duration-75',
+              style: {
+                right: '360px',
+                top: Math.max(20, Math.min(mouseY - 80, window.innerHeight - 180)),
+                opacity: hoveredItem ? 1 : 0,
+                visibility: hoveredItem ? 'visible' : 'hidden',
+              }
+            },
+              hoveredItem && h('div', { className: 'w-full bg-[#1a1a1a]/95 backdrop-blur-md border-4 border-[#ef4444] rounded-2xl p-4 shadow-[0_10px_50px_rgba(0,0,0,0.8)] animate-in zoom-in-95 duration-100' },
+                h('div', { className: 'flex items-center gap-2 mb-1' },
+                  h('span', { className: 'text-3xl' }, hoveredItem.canAfford ? (hoveredItem.icon || '📜') : '🔒'),
+                  h('h4', { className: 'font-bungee text-sm text-yellow-400 leading-tight' }, hoveredItem.name)
+                ),
+                h('p', { className: 'text-[10px] text-gray-400 italic mb-2 leading-tight' }, hoveredItem.canAfford ? hoveredItem.description : '??? ??? ???'),
+                h('div', { className: 'space-y-1 pt-1 border-t border-white/10' },
+                  h('div', { className: 'flex justify-between items-center' },
+                    h('span', { className: 'text-[8px] font-black text-gray-500 uppercase' }, 'Cost'),
+                    h('span', { className: `font-bungee text-xs ${hoveredItem.canAfford ? 'text-yellow-400' : 'text-red-500'}` }, '🪙 ' + formatNumber(hoveredItem.price))
+                  ),
+                  h('div', { className: 'flex justify-between items-center' },
+                    h('span', { className: 'text-[8px] font-black text-gray-500 uppercase' }, 'Yield'),
+                    h('span', { className: `font-bungee text-xs ${hoveredItem.canAfford ? 'text-green-400' : 'text-gray-600'}` }, hoveredItem.canAfford ? hoveredItem.value : '???')
+                  )
+                )
+              )
+            ),
+
+            // Navigation Buttons
+            h('div', { className: 'fixed bottom-6 left-6 z-[100] flex flex-col gap-4 items-center' },
+              h('button', {
+                onClick: () => setActiveTab('achievements'),
+                className: 'bg-[#ef4444] text-white w-20 h-20 rounded-full hover:bg-red-500 transition-all transform hover:scale-110 active:scale-95 shadow-[0_8px_0_#991b1b] border-4 border-red-300 flex items-center justify-center text-4xl relative group'
+              },
+                '🏛️',
+                unclaimedCount > 0 && h('span', { className: 'absolute -top-1 -right-1 bg-yellow-400 text-black w-8 h-8 rounded-full flex items-center justify-center border-2 border-white text-sm font-black shadow-lg animate-bounce' }, unclaimedCount),
+                h('span', { className: 'absolute -top-10 scale-0 group-hover:scale-100 bg-red-600 text-white text-[10px] py-1 px-2 rounded font-bungee transition-all' }, 'THE HUB')
+              )
+            ),
+
+            // Main Game Column
+            h('div', { className: 'flex-1 flex flex-col items-center justify-center relative p-4 border-r-8 border-[#ef4444] z-10' },
+              h('div', { className: 'text-center mb-8 z-20' },
+                h('div', { className: 'chalkboard px-8 py-6 rounded-2xl border-white/20 shadow-2xl overflow-hidden w-[400px] md:w-[420px] flex flex-col items-center' },
+                  h('span', { className: 'text-[12px] text-yellow-500 font-bungee uppercase tracking-[0.2em] opacity-80' }, 'Banked Dough'),
+                  h('h1', { className: 'text-5xl md:text-6xl font-bungee text-white drop-shadow-[0_4px_0_#ef4444] leading-none tabular-nums' }, formatNumber(pizzas)),
+                  h('div', { className: 'flex justify-between w-full border-t border-white/10 pt-4 mt-4' },
+                    h('div', { className: 'flex flex-col items-center flex-1' },
+                      h('span', { className: 'text-[9px] text-gray-500 uppercase font-black mb-1' }, 'Per Second'),
+                      h('p', { className: 'text-red-400 font-bungee text-xl leading-none' }, formatNumber(pps))
+                    ),
+                    h('div', { className: 'w-[1px] bg-white/10 h-10 self-center mx-4' }),
+                    h('div', { className: 'flex flex-col items-center flex-1' },
+                      h('span', { className: 'text-[9px] text-gray-500 uppercase font-black mb-1' }, 'Per Click'),
+                      h('p', { className: 'text-orange-400 font-bungee text-xl leading-none' }, formatNumber(ppcBase * (activeBonus > 0 ? frenzyPower : 1)))
+                    )
+                  )
+                )
+              ),
+              h('div', {
+                onClick: handleClick,
+                className: `relative cursor-pointer transition-transform duration-75 active:scale-90 ${isPopping ? 'animate-pop' : ''}`
+              },
+                h('svg', { viewBox: '0 0 100 100', className: 'w-64 h-64 md:w-80 md:h-80 filter drop-shadow(0 30px 60px rgba(0,0,0,0.8))' },
+                  h('circle', { cx: '50', cy: '50', r: '48', fill: '#D97706' }),
+                  h('circle', { cx: '50', cy: '50', r: '44', fill: '#FBBF24' }),
+                  h('circle', { cx: '50', cy: '50', r: '40', fill: '#EF4444' }),
+                  h('circle', { cx: '50', cy: '50', r: '38', fill: '#FEF3C7' }),
+                  h('circle', { cx: '35', cy: '35', r: '6', fill: '#B91C1C' }),
+                  h('circle', { cx: '65', cy: '30', r: '7', fill: '#B91C1C' }),
+                  h('circle', { cx: '50', cy: '55', r: '8', fill: '#B91C1C' }),
+                  h('circle', { cx: '30', cy: '65', r: '6', fill: '#B91C1C' }),
+                  h('circle', { cx: '70', cy: '60', r: '5', fill: '#B91C1C' })
+                ),
+                activeBonus > 0 && h('div', { className: 'absolute inset-0 rounded-full bg-yellow-400/40 animate-pulse ring-[12px] ring-yellow-400/50 shadow-[0_0_100px_#fbbf24]' })
+              ),
+              activeBonus > 0 && h('div', { className: 'mt-8 bg-red-600 text-white px-10 py-3 rounded-2xl font-bungee animate-bounce shadow-2xl border-4 border-yellow-400' }, `🔥 ${frenzyPower}x FRENZY!`),
+              ...particles.map(p => h('div', { key: p.id, className: 'particle font-bungee text-4xl text-yellow-400 z-50', style: { left: p.x, top: p.y } }, p.value)),
+              goldenPizza && h('div', {
+                className: 'golden-pizza absolute z-[100] text-6xl',
+                style: { left: goldenPizza.x, top: goldenPizza.y },
+                onClick: (e) => { e.stopPropagation(); setGoldenPizza(null); setActiveBonus(frenzyDuration); }
+              }, '🍕✨')
+            ),
+
+            // Right Column: Upgrades
+            h('div', { className: 'w-full md:w-[350px] bg-[#2a2a2a] overflow-y-auto flex flex-col shadow-inner z-20 border-l-4 border-white/10 relative' },
+              h('div', { className: 'p-4 bg-white sticky top-0 z-20 shadow-lg border-b-4 border-red-500' },
+                h('h2', { className: 'text-2xl font-bungee text-black text-center' }, 'Kitchen'),
+                h('div', { className: 'text-center mt-2 px-4 py-2 bg-gradient-to-b from-yellow-50 to-orange-50 rounded-2xl border-2 border-orange-200 shadow-sm' },
+                  h('span', { className: 'text-[10px] text-orange-800 font-black uppercase tracking-widest block opacity-70' }, 'Lifetime Bake'),
+                  h('p', { className: 'text-orange-600 font-bungee text-lg tabular-nums' }, '🍕 ' + formatNumber(totalPizzasEarned))
+                )
+              ),
+              h('div', { className: 'p-4 bg-black/40 border-b border-white/5' },
+                h('h3', { className: 'text-[10px] font-bungee text-gray-500 uppercase tracking-widest mb-3' }, 'Research Lab'),
+                h('div', { className: 'grid grid-cols-4 gap-2' },
+                  ...TIER_UPGRADES.filter(tu => (tierUpgradesOwned[tu.id] || 0) === 0).map(tu => {
+                    const price = tu.basePrice;
+                    const canAfford = pizzas >= price;
+                    if ((upgradesOwned[tu.targetUpgradeId] || 0) === 0) return null;
+                    return h('button', {
+                      key: tu.id,
+                      onClick: () => buyTierUpgrade(tu),
+                      onMouseEnter: () => setHoveredItem({ name: tu.name, description: tu.description, value: `x${tu.multiplier} Efficiency`, icon: tu.icon, price, canAfford }),
+                      onMouseLeave: () => setHoveredItem(null),
+                      className: `aspect-square flex flex-col items-center justify-center rounded-xl border-b-4 transition-all relative ${canAfford ? 'bg-gray-750 border-gray-900 hover:bg-gray-700 shadow-lg' : 'bg-black/50 opacity-50 grayscale cursor-pointer'}`
+                    },
+                      h('span', { className: 'text-2xl' }, tu.icon)
+                    );
+                  })
+                )
+              ),
+              h('div', { className: 'p-3 space-y-3' },
+                h('h3', { className: 'text-[10px] font-bungee text-gray-500 uppercase tracking-widest px-1' }, 'Buildings'),
+                ...UPGRADES.map(u => {
+                  const owned = upgradesOwned[u.id] || 0;
+                  const price = getUpgradePrice(u.basePrice, owned);
+                  const canAfford = pizzas >= price;
+                  const tierMulti = TIER_UPGRADES.filter(tu => tu.targetUpgradeId === u.id).reduce((m, tu) => m * Math.pow(tu.multiplier, tierUpgradesOwned[tu.id] || 0), 1);
+                  const ppsValue = u.ppsBonus * tierMulti;
+                  const ppcValue = u.ppcBonus * tierMulti;
+                  const displayValue = ppsValue > 0 ? `+${formatNumber(ppsValue)} PPS` : `+${formatNumber(ppcValue)} PPC`;
+
+                  return h('button', {
+                    key: u.id,
+                    onClick: () => buyUpgrade(u),
+                    onMouseEnter: () => setHoveredItem({ name: u.name, description: u.description, value: displayValue, icon: u.icon, price, canAfford }),
+                    onMouseLeave: () => setHoveredItem(null),
+                    className: `w-full flex items-center gap-2 p-2 rounded-lg border-b-4 transition-all ${canAfford ? 'bg-gray-800 border-gray-900 hover:bg-gray-750' : 'bg-black/50 opacity-40 grayscale cursor-not-allowed'}`
+                  },
+                    h('span', { className: 'text-2xl' }, u.icon),
+                    h('div', { className: 'flex-1 text-left min-w-0' },
+                      h('div', { className: 'flex justify-between items-center gap-1' },
+                        h('h3', { className: 'font-bungee text-[10px] text-white truncate' }, u.name),
+                        h('span', { className: 'text-[#ef4444] font-bungee text-[9px] whitespace-nowrap' }, owned)
+                      ),
+                      h('p', { className: `font-bungee text-[10px] ${canAfford ? 'text-yellow-400' : 'text-gray-600'}` }, '🪙 ' + formatNumber(price))
+                    )
+                  );
+                })
+              )
+            ),
+
+            // Hub Modal
+            activeTab && h('div', { className: 'fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/95 backdrop-blur-xl animate-in' },
+              h('div', { className: 'bg-[#1a1a1a] w-full max-w-4xl max-h-[90vh] rounded-[40px] border-8 border-red-600 flex flex-col shadow-[0_0_100px_rgba(239,68,68,0.3)] relative overflow-hidden zoom-in-95' },
+                h('div', { className: 'sticky top-0 z-[210] flex bg-[#050505] border-b-8 border-red-600 overflow-x-auto shrink-0' },
+                  h('button', { onClick: () => setActiveTab('achievements'), className: `flex-1 min-w-[120px] py-8 font-bungee text-sm md:text-xl transition-all ${activeTab === 'achievements' ? 'bg-red-600 text-white' : 'text-gray-500 hover:text-white'}` }, '🏆 Trophies'),
+                  h('button', { onClick: () => setActiveTab('rebirth'), className: `flex-1 min-w-[120px] py-8 font-bungee text-sm md:text-xl transition-all ${activeTab === 'rebirth' ? 'bg-red-600 text-white' : 'text-gray-500 hover:text-white'}` }, '🔄 Rebirth'),
+                  h('button', { onClick: () => setActiveTab('secret'), disabled: !isSecretUnlocked, className: `flex-1 min-w-[120px] py-8 font-bungee text-sm md:text-xl transition-all ${activeTab === 'secret' ? 'bg-yellow-500 text-black' : isSecretUnlocked ? 'text-gray-500 hover:text-white' : 'opacity-20'}` }, '✨ Secret'),
+                  h('button', { onClick: () => setActiveTab(null), className: 'bg-red-950 text-white w-24 text-4xl hover:bg-red-800 transition-colors shrink-0 flex items-center justify-center' }, '✕')
+                ),
+                h('div', { className: 'flex-1 overflow-y-auto p-6 md:p-12' },
+                  activeTab === 'achievements' && h('div', { className: 'space-y-8' },
+                    h('div', { className: 'flex justify-between items-end border-b-4 border-yellow-400/20 pb-4' },
+                      h('h3', { className: 'text-5xl font-bungee text-yellow-400' }, 'Trophy Case'),
+                      h('div', { className: 'bg-black/40 px-6 py-2 rounded-2xl border-2 border-white/10 font-bungee text-2xl text-white' }, `${unlockedAchievements.length} / ${ACHIEVEMENTS.length}`)
+                    ),
+                    h('div', { className: 'grid grid-cols-1 gap-6' },
+                      ...ACHIEVEMENTS.map(a => {
+                        const isUnlocked = unlockedAchievements.includes(a.id);
+                        const isClaimed = claimedAchievements.includes(a.id);
+                        return h('div', { key: a.id, className: `flex items-center p-8 rounded-[40px] border-4 transition-all ${isUnlocked ? 'bg-gray-800 border-yellow-400/40 shadow-xl' : 'bg-black/40 opacity-40 border-white/5'}` },
+                          h('div', { className: 'text-7xl mr-8' }, isUnlocked ? a.icon : '❓'),
+                          h('div', { className: 'flex-1' },
+                            h('h4', { className: 'font-bungee text-3xl mb-1' }, a.name),
+                            h('p', { className: 'text-base text-gray-400 italic font-medium' }, a.description)
+                          ),
+                          isUnlocked && !isClaimed && h('button', { onClick: () => claimAchievement(a.id), className: 'bg-red-600 px-10 py-4 rounded-2xl font-bungee text-xl shadow-lg animate-pulse hover:scale-105 transition-all' }, `CLAIM 🍕${formatNumber(a.reward)}`),
+                          isClaimed && h('span', { className: 'text-yellow-400 font-bungee text-2xl pr-4 uppercase tracking-wider' }, 'Claimed')
+                        );
+                      })
+                    )
+                  ),
+                  activeTab === 'rebirth' && h('div', { className: 'flex flex-col items-center max-w-2xl mx-auto py-8' },
+                    h('h3', { className: 'text-6xl font-bungee text-white mb-4 text-center' }, `REBIRTH #${rebirthCount + 1}`),
+                    h('p', { className: 'text-gray-400 text-center mb-10 font-marker text-xl italic text-yellow-500' }, 'Sacrifice your shop for a PERMANENT +0.5x Multiplier boost!'),
+                    h('div', { className: 'w-full mb-12 bg-black/60 p-10 rounded-[50px] border-4 border-white/10 shadow-2xl relative' },
+                      h('div', { className: 'flex justify-between items-end mb-4 px-4' },
+                        h('span', { className: 'text-sm font-black text-gray-400 uppercase tracking-[0.3em]' }, 'Goal to Rebirth'),
+                        h('span', { className: 'text-4xl font-bungee text-green-400' }, `${Math.floor(rebirthProgress)}%`)
+                      ),
+                      h('div', { className: 'h-28 bg-gray-950 rounded-[35px] overflow-hidden border-4 border-white/5 p-2 relative shadow-inner' },
+                        h('div', { className: 'h-full bg-gradient-to-r from-green-700 via-green-400 to-green-700 rounded-[28px] transition-all duration-1000', style: { width: `${rebirthProgress}%` } }),
+                        h('div', { className: 'absolute inset-0 flex items-center justify-center font-bungee text-2xl md:text-3xl text-white pointer-events-none drop-shadow-md text-center' }, `${formatNumber(totalPizzasEarned)} / ${formatNumber(currentRebirthGoal)}`)
+                      )
+                    ),
+                    h('div', { className: 'grid grid-cols-2 gap-8 w-full mb-12' },
+                      h('div', { className: 'bg-gray-800/50 p-8 rounded-[35px] border-4 border-white/10 text-center shadow-lg' },
+                        h('span', { className: 'block text-xs font-black text-gray-500 uppercase tracking-widest mb-2' }, 'Current Multiplier'),
+                        h('p', { className: 'text-4xl font-bungee text-yellow-400' }, `${goldenDoughMultiplier.toFixed(1)}x`)
+                      ),
+                      h('div', { className: 'bg-gray-800/50 p-8 rounded-[35px] border-4 border-green-500/30 text-center shadow-lg' },
+                        h('span', { className: 'block text-xs font-black text-gray-500 uppercase tracking-widest mb-2' }, 'Next Multiplier'),
+                        h('p', { className: 'text-4xl font-bungee text-green-400' }, `${(goldenDoughMultiplier + 0.5).toFixed(1)}x`)
+                      )
+                    ),
+                    h('button', { onClick: handleRebirth, disabled: !isRebirthUnlocked, className: `w-full font-bungee text-5xl py-14 rounded-[60px] shadow-[0_20px_0_#991b1b] active:translate-y-4 active:shadow-none transition-all ${isRebirthUnlocked ? 'bg-green-600 hover:bg-green-500 text-white animate-pulse' : 'bg-gray-800 text-gray-600 grayscale cursor-not-allowed opacity-50'}` }, isRebirthUnlocked ? 'REBIRTH NOW' : 'LOCKED')
+                  ),
+                  activeTab === 'secret' && h('div', { className: 'space-y-12' },
+                    h('div', { className: 'flex justify-between items-center border-b-4 border-yellow-400/20 pb-6' },
+                      h('h3', { className: 'text-5xl font-bungee text-yellow-400' }, 'Forbidden Vault'),
+                      h('div', { className: 'bg-yellow-400 text-black px-8 py-4 rounded-[30px] border-4 border-yellow-600 shadow-xl flex flex-col items-center justify-center' },
+                        h('span', { className: 'text-[10px] font-black uppercase tracking-tighter opacity-60' }, 'Chef Balance'),
+                        h('span', { className: 'font-bungee text-3xl truncate max-w-[200px]' }, '🍕 ' + formatNumber(pizzas))
+                      )
+                    ),
+                    h('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-8' },
+                      ...SECRET_PERKS.map(p => {
+                        const owned = perksOwned[p.id] || 0;
+                        const price = getUpgradePrice(p.basePrice, owned);
+                        const canAfford = pizzas >= price;
+                        return h('button', {
+                          key: p.id,
+                          onClick: () => buyPerk(p),
+                          onMouseEnter: () => setHoveredItem({ name: p.name, description: p.description, value: 'Perk Upgrade', icon: p.icon, price, canAfford }),
+                          onMouseLeave: () => setHoveredItem(null),
+                          className: `flex items-start p-10 rounded-[50px] border-4 transition-all transform hover:translate-y-[-4px] active:translate-y-0 ${canAfford ? 'bg-yellow-900/10 border-yellow-600/40 shadow-lg' : 'bg-black/60 opacity-30 border-transparent grayscale cursor-not-allowed'}`
+                        },
+                          h('div', { className: 'text-6xl mr-8' }, p.icon),
+                          h('div', { className: 'flex-1 text-left' },
+                            h('div', { className: 'flex justify-between items-center mb-2' },
+                              h('h4', { className: 'font-bungee text-2xl text-yellow-400' }, p.name),
+                              h('span', { className: 'bg-yellow-400 text-black text-sm px-3 py-1 rounded-lg font-black' }, `LV ${owned}`)
+                            ),
+                            h('p', { className: 'font-bungee text-2xl text-white' }, '🪙 ' + formatNumber(price))
+                          )
+                        );
+                      })
+                    )
+                  )
+                )
+              )
+            )
+          );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(h(App));
+    </script>
+</body>
+</html>
